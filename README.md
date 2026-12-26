@@ -16,6 +16,12 @@ Henry · 产品设计与实机验收
 Dot · 软件开发、界面设计与测试  
 Muse · 开源发布
 
+## 下载安装 / Download
+
+[下载 TabSwitch Lite 0.4.0 DMG](https://github.com/Chee1st/TabSwitchLite/releases/download/v0.4.0/TabSwitchLite-0.4.0.dmg)，打开后将 `TabSwitchLite.app` 拖到「应用程序」。
+
+公开版 DMG 为 ad-hoc 签名、未经 Apple 公证。首次启动如被 macOS 拦截，请到「系统设置 → 隐私与安全性」点「仍要打开」，然后授予辅助功能权限。也可以在 [Releases](https://github.com/Chee1st/TabSwitchLite/releases) 下载源码包自行构建。
+
 ## 功能 / Features
 
 | 实体快捷键 | 功能 |
