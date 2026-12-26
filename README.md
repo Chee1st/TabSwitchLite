@@ -7,6 +7,12 @@ Windows-style shortcuts for macOS, without a virtual keyboard or a driver.
 
 TabSwitch Lite 是一款轻量原生 macOS 菜单栏工具，由 Henry 与 Dot 共同完成。六项功能独立开关，保留原生应用切换界面，不需要后台服务、网络连接或管理员权限。
 
+**Created by Henry × Dot**
+
+Henry · 产品设计与实机验收  
+Dot · 软件开发、界面设计与测试  
+Muse · 开源发布
+
 ## 功能 / Features
 
 | 实体快捷键 | 功能 |
