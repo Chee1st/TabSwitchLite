@@ -2,7 +2,10 @@
 
 <img src="docs/icon.svg" width="108" alt="TabSwitch Lite icon">
 
-**熟悉的 Windows 快捷键，原生 Mac 体验。**  
+**换了 Mac，不必换掉肌肉记忆。**  
+Switch to Mac. Keep your muscle memory.
+
+熟悉的 Windows 快捷键，原生 macOS 体验。  
 Windows-style shortcuts for macOS, without a virtual keyboard or a driver.
 
 TabSwitch Lite 是一款轻量原生 macOS 菜单栏工具，由 Henry 与 Dot 共同完成。六项功能独立开关，保留原生应用切换界面，不需要后台服务、网络连接或管理员权限。
