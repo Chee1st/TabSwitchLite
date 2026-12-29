@@ -79,6 +79,14 @@ int main(void){@autoreleasepool{
  if([a sendType:kCGEventKeyDown key:48 flags:ctrl]!=cmd)errors++;
  [a sendType:kCGEventFlagsChanged key:59 flags:0];if(a->restoreRequests||[a isSwitchActive])errors++;
  printf("Feature switches, held-key cleanup, restore gating verified\n");
+ // First-icon reselection: probe once at the first post-release sample.
+ if(!SameAppReopenCandidate(123,123,YES,7,7,0))errors++;
+ for(NSUInteger a=1;a<=kLastRestoreAttempt;a++)if(SameAppReopenCandidate(123,123,YES,7,7,a))errors++;
+ if(SameAppReopenCandidate(123,123,YES,8,7,0)||
+    SameAppReopenCandidate(123,124,YES,7,7,0)||
+    SameAppReopenCandidate(123,123,NO,7,7,0)||
+    SameAppReopenCandidate(0,0,YES,7,7,0))errors++;
+ printf("Same-app selection: first sample only, no intervening activation, regular app only\n");
  printf("Total gesture regression errors=%d\n",errors);
  return errors?1:0;
 }}

@@ -19,13 +19,18 @@ clang -O2 -DTSL_TEST_DEBUG -fobjc-arc -Wall -Wextra -Werror -framework Cocoa -fr
 harness="$PWD/Build/WindowHarness.app"; probe="$PWD/Build/WindowRestoreProbe"
 pid=""
 trap 'if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || :; fi' EXIT
-for mode in all mixed none closed; do
+for fixture in all mixed none closed all:closed-only mixed:closed-only none:closed-only closed:closed-only; do
+ mode="${fixture%%:*}"
  open -n -g "$harness" --args "$mode"
  for i in $(seq 1 30); do pid=$(pgrep -f "^$harness/Contents/MacOS/WindowHarness $mode$" | head -1 || true); [ -n "$pid" ] && break; sleep .1; done
  [ -n "$pid" ]
  case "$mode" in all) n=2;m=2;; mixed) n=2;m=1;; none|closed) n=0;m=0;; esac
- echo "case=$mode"
- "$probe" "$pid" "$n" "$m"
+ echo "case=$fixture"
+ if [[ "$fixture" == *:closed-only ]]; then
+   "$probe" "$pid" "$n" "$m" closed-only
+ else
+   "$probe" "$pid" "$n" "$m"
+ fi
  kill "$pid" 2>/dev/null || :
  pid=""; sleep .25
 done

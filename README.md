@@ -18,9 +18,15 @@ Muse · 开源发布
 
 ## 下载安装 / Download
 
-[下载 TabSwitch Lite 0.4.0 DMG](https://github.com/Chee1st/TabSwitchLite/releases/download/v0.4.0/TabSwitchLite-0.4.0.dmg)，打开后将 `TabSwitchLite.app` 拖到「应用程序」。
+[下载 TabSwitch Lite 0.4.1 DMG](https://github.com/Chee1st/TabSwitchLite/releases/download/v0.4.1/TabSwitchLite-0.4.1.dmg)，打开后将 `TabSwitchLite.app` 拖到「应用程序」。
 
 公开版 DMG 为 ad-hoc 签名、未经 Apple 公证。首次启动如被 macOS 拦截，请到「系统设置 → 隐私与安全性」点「仍要打开」，然后授予辅助功能权限。也可以在 [Releases](https://github.com/Chee1st/TabSwitchLite/releases) 下载源码包自行构建。
+
+## 0.4.1 更新 / Update
+
+修复关闭当前应用最后一个窗口后，Alt+Tab 选回第一项却不重新打开窗口的问题。原有最小化窗口恢复、取消保护及其他快捷键保持不变。
+
+Fix reopening the first app in the switcher when its last window has been closed.
 
 ## 功能 / Features
 
@@ -58,7 +64,7 @@ open Build/TabSwitchLite.app
 
 首次使用需要通过系统设置授予辅助功能权限；部分系统版本可能还需要输入监控或安全确认。若已有其他键盘映射软件，请先避免重叠规则。菜单栏可暂停、恢复、退出或打开登录项设置；登录启动由用户自主添加。
 
-源码默认 ad-hoc 签名。升级后可能需要重新授权；如有自己的本地签名身份，可通过环境变量 `TABSWITCH_SIGN_IDENTITY` 显式指定。源码不含本机证书、私钥或签名配置，不将开发者本机自签名等同于 Apple Developer ID 签名和公证。本次为源码发布。
+源码默认 ad-hoc 签名。升级后可能需要重新授权；如有自己的本地签名身份，可通过环境变量 `TABSWITCH_SIGN_IDENTITY` 显式指定。源码不含本机证书、私钥或签名配置，不将开发者本机自签名等同于 Apple Developer ID 签名和公证。公开构建为 ad-hoc 签名。
 
 ## 兼容与隐私 / Compatibility & privacy
 

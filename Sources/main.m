@@ -42,6 +42,14 @@ static NSImage *TSLCutStatusImage(void) {
     }];
     image.template=YES;return image;
 }
+static const NSUInteger kLastRestoreAttempt=4;
+// Selecting the first icon may leave the same app foreground with no activation
+// notification. Start a separate zero-window probe 60 ms after release;
+// the second AX check 80 ms later and the activation/generation guards make
+// this a ~140 ms request path. Keep the original 120–600 ms changed-app polling.
+static BOOL SameAppReopenCandidate(pid_t pid, pid_t source, BOOL regular, uint64_t activation, uint64_t startActivation, NSUInteger attempt) {
+    return pid>0 && pid==source && regular && activation==startActivation && attempt==0;
+}
 static const CGKeyCode kTab=48, kLeftCommand=55, kRightCommand=54;
 static const CGKeyCode kD=2,kE=14,kX=7,kC=8,kV=9,kEsc=53;
 static const int64_t kSyntheticMarker=0x5441424c495445LL;
@@ -201,7 +209,7 @@ static BOOL FinderPressEdit(pid_t pid, NSString *key, int modifiers) {
     uint64_t _cutGeneration;
     pid_t _frontmostPID, _lastActivationPID, _switchSourcePID;
     NSTimeInterval _switchStart, _lastActivationTime;
-    uint64_t _restoreGeneration, _activationGeneration;
+    uint64_t _restoreGeneration, _activationGeneration, _switchStartActivation;
     dispatch_queue_t _restoreQueue;
     CGEventFlags _lastFlags;
     id _activationObserver;
@@ -369,7 +377,7 @@ static CGEventRef HandleEvent(CGEventTapProxy proxy, CGEventType type, CGEventRe
         [content addSubview:TSLLabel(@"实体 Ctrl → ⌘    Win → ⌥    Alt → ⌃",12,NSFontWeightRegular,NSColor.labelColor,NSMakeRect(23,21,420,18))];
         NSButton *detect=[NSButton buttonWithTitle:@"检测键盘…" target:self action:@selector(detectKeyboard:)];
         detect.controlSize=NSControlSizeSmall;detect.frame=NSMakeRect(W-145,40,122,25);[content addSubview:detect];
-        NSString *ver=[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]?:@"0.4.0";
+        NSString *ver=[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]?:@"0.4.1";
         NSTextField *version=TSLLabel([@"v" stringByAppendingString:ver],11,NSFontWeightRegular,NSColor.tertiaryLabelColor,NSMakeRect(W-100,19,77,18));version.alignment=NSTextAlignmentRight;[content addSubview:version];
         [_settingsWindow center];
     }
@@ -394,7 +402,7 @@ static CGEventRef HandleEvent(CGEventTapProxy proxy, CGEventType type, CGEventRe
 }
 - (void)showAbout:(id)sender {
     (void)sender;NSAlert *a=[NSAlert new];a.messageText=@"TabSwitch Lite";
-    NSString *v=[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]?:@"0.4.0";
+    NSString *v=[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]?:@"0.4.1";
     a.informativeText=[NSString stringWithFormat:@"版本 %@\n原生 macOS 快捷键工具。\n无网络请求、遥测、键盘内容记录或后台服务。\n开源许可证：MIT。",v];
     [a addButtonWithTitle:@"好"];[a runModal];
 }
@@ -511,46 +519,62 @@ static CGEventRef HandleEvent(CGEventTapProxy proxy, CGEventType type, CGEventRe
     CGEventTapEnable(_tap,true);_enabled=YES;
     [self showState:@"当前：已启用" enabled:YES];
 }
+- (void)restoreSelectedPID:(pid_t)pid generation:(uint64_t)generation sameApp:(BOOL)sameApp {
+    uint64_t activation=_activationGeneration;
+    dispatch_async(_restoreQueue,^{
+        @autoreleasepool {
+            BOOL (^stillSelected)(void)=^BOOL{
+                __block BOOL match=NO;
+                dispatch_sync(dispatch_get_main_queue(),^{
+                    match=self->_enabled&&!self->_switchActive&&generation==self->_restoreGeneration&&
+                        activation==self->_activationGeneration&&
+                        NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier==pid;
+                });
+                return match;
+            };
+            TSLRestoreResult result=sameApp?TSLRestoreClosedWindow(pid,stillSelected):TSLRestoreWindow(pid,stillSelected);
+            if(result==TSLRestoreNeedsReopen){
+                dispatch_async(dispatch_get_main_queue(),^{
+                    TSLRequestReopen(pid,^BOOL{
+                        return self->_enabled&&!self->_switchActive&&generation==self->_restoreGeneration&&
+                            activation==self->_activationGeneration&&
+                            NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier==pid;
+                    });
+                });
+            }
+        }
+    });
+}
 - (void)awaitSelectedApp:(uint64_t)generation source:(pid_t)source begin:(NSTimeInterval)begin attempt:(NSUInteger)attempt {
     if(!_enabled || ![self featureEnabled:TSLWindowRestore] || _switchActive || generation!=_restoreGeneration || _switchCancelled)return;
     NSRunningApplication *front=NSWorkspace.sharedWorkspace.frontmostApplication;
     pid_t pid=front.processIdentifier;
     if(pid>0&&pid!=source&&front.activationPolicy==NSApplicationActivationPolicyRegular&&
        _lastActivationPID==pid&&_lastActivationTime>=begin){
-        uint64_t activation=_activationGeneration;
-        dispatch_async(_restoreQueue,^{
-            @autoreleasepool {
-                TSLRestoreResult result=TSLRestoreWindow(pid,^BOOL{
-                    __block BOOL match=NO;
-                    dispatch_sync(dispatch_get_main_queue(),^{
-                        match=self->_enabled&&!self->_switchActive&&generation==self->_restoreGeneration&&
-                        activation==self->_activationGeneration&&
-                        NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier==pid;
-                    });
-                    return match;
-                });
-                if(result==TSLRestoreNeedsReopen){
-                    dispatch_async(dispatch_get_main_queue(),^{
-                        TSLRequestReopen(pid,^BOOL{
-                            return self->_enabled&&!self->_switchActive&&generation==self->_restoreGeneration&&
-                              activation==self->_activationGeneration&&
-                              NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier==pid;
-                        });
-                    });
-                }
-            }
-        });
+        [self restoreSelectedPID:pid generation:generation sameApp:NO];
         return;
     }
     // Activation notifications can arrive before the native switcher has finished.
-    if(attempt<4)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(120*NSEC_PER_MSEC)),dispatch_get_main_queue(),^{
+    if(attempt<kLastRestoreAttempt)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(120*NSEC_PER_MSEC)),dispatch_get_main_queue(),^{
         [self awaitSelectedApp:generation source:source begin:begin attempt:attempt+1];
     });
 }
 - (void)scheduleWindowRestore {
     if(![self featureEnabled:TSLWindowRestore]||![self featureEnabled:TSLAppSwitch]||_switchCancelled||_switchSourcePID<=0)return;
     uint64_t generation=_restoreGeneration;pid_t source=_switchSourcePID;NSTimeInterval begin=_switchStart;
-    // Run only after the native switcher's Command release has been delivered to macOS.
+    uint64_t startActivation=_switchStartActivation;
+    // Same-app reselection does not necessarily send an activation notification.
+    // Probe only once, never synchronously in the keyboard event tap. If a different
+    // app activates before its second AX check, all pending same-app work cancels.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(60*NSEC_PER_MSEC)),dispatch_get_main_queue(),^{
+        if(!self->_enabled||![self featureEnabled:TSLWindowRestore]||self->_switchActive||
+           generation!=self->_restoreGeneration||self->_switchCancelled)return;
+        NSRunningApplication *front=NSWorkspace.sharedWorkspace.frontmostApplication;
+        if(SameAppReopenCandidate(front.processIdentifier,source,front.activationPolicy==NSApplicationActivationPolicyRegular,
+                                  self->_activationGeneration,startActivation,0))
+            [self restoreSelectedPID:source generation:generation sameApp:YES];
+    });
+    // Preserve ordinary app activation polling unchanged.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(120*NSEC_PER_MSEC)),dispatch_get_main_queue(),^{
         [self awaitSelectedApp:generation source:source begin:begin attempt:0];
     });
@@ -703,7 +727,7 @@ static CGEventRef HandleEvent(CGEventTapProxy proxy, CGEventType type, CGEventRe
     if([self featureEnabled:TSLAppSwitch]&&ExactGesture(flags,kCGEventFlagMaskControl)){
         // Physical ALT is logical Control under the user's original macOS modifier mapping.
         _browserTabHeld=NO;
-        _switchCancelled=NO;_restoreGeneration++;_switchSourcePID=_frontmostPID;_switchStart=NSProcessInfo.processInfo.systemUptime;
+        _switchCancelled=NO;_restoreGeneration++;_switchSourcePID=_frontmostPID;_switchStartActivation=_activationGeneration;_switchStart=NSProcessInfo.processInfo.systemUptime;
         _rightModifier=(flags&NX_DEVICERCTLKEYMASK)!=0 && !(flags&NX_DEVICELCTLKEYMASK);
         [self postFlags:proxy key:_rightModifier?62:59 flags:WithoutControlCommand(flags)];
         [self postFlags:proxy key:_rightModifier?kRightCommand:kLeftCommand flags:AsCommand(flags,_rightModifier)];

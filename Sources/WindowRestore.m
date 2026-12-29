@@ -62,7 +62,7 @@ static NSUInteger MatchIndex(CFArrayRef windows, CFTypeRef match) {
     for(CFIndex i=0;i<count;i++)if(CFEqual(CFArrayGetValueAtIndex(windows,i),match))return (NSUInteger)i;
     return NSNotFound;
 }
-TSLRestoreResult TSLRestoreWindow(pid_t pid, BOOL (^stillSelected)(void)) {
+static TSLRestoreResult RestoreWindow(pid_t pid, BOOL closedOnly, BOOL (^stillSelected)(void)) {
     if(pid<=0 || !stillSelected || !stillSelected())return TSLRestoreSkipped;
     AXUIElementRef app=AXUIElementCreateApplication(pid);
     if(!app)return TSLRestoreFailed;
@@ -75,13 +75,13 @@ TSLRestoreResult TSLRestoreWindow(pid_t pid, BOOL (^stillSelected)(void)) {
         CFIndex count=CFArrayGetCount(windows);
         if(count==0 && stillSelected()){
             // Confirm zero actual AX windows twice, not a missing or inaccessible window array.
-            [NSThread sleepForTimeInterval:0.15];
+            [NSThread sleepForTimeInterval:closedOnly?0.08:0.15];
             CFTypeRef fresh=CopyUserWindows(app,isFinder);
             if(fresh && CFGetTypeID(fresh)==CFArrayGetTypeID() && CFArrayGetCount((CFArrayRef)fresh)==0 && stillSelected())
                 result=TSLRestoreNeedsReopen;
             if(fresh)CFRelease(fresh);
         }
-        if(count>0&&count<=64){
+        if(!closedOnly&&count>0&&count<=64){
             TSLWindowState states[64]={0};
             BOOL eligible=YES;
             for(CFIndex i=0;i<count;i++){
@@ -123,6 +123,12 @@ TSLRestoreResult TSLRestoreWindow(pid_t pid, BOOL (^stillSelected)(void)) {
         }
     }else result=TSLRestoreFailed;
     if(all)CFRelease(all);CFRelease(app);return result;
+}
+TSLRestoreResult TSLRestoreWindow(pid_t pid, BOOL (^stillSelected)(void)) {
+    return RestoreWindow(pid, NO, stillSelected);
+}
+TSLRestoreResult TSLRestoreClosedWindow(pid_t pid, BOOL (^stillSelected)(void)) {
+    return RestoreWindow(pid, YES, stillSelected);
 }
 // Must be called on the main queue immediately after the selected-app check.
 BOOL TSLRequestReopen(pid_t pid, BOOL (^stillSelected)(void)) {
